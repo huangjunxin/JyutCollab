@@ -83,7 +83,6 @@ interface JyutdictHeaderResponse {
 }
 
 
-
 interface FormData {
   text: string;
   convertedText: string; // 转换后的香港繁体文本
@@ -108,7 +107,7 @@ interface FormData {
   };
 }
 
-const regions = [
+const INITIAL_REGIONS = [
   { value: 'hongkong', label: '香港'},
   { value: 'guangzhou', label: '广州'},
   { value: 'taishan', label: '台山'},
@@ -126,6 +125,7 @@ export default function ContributePage() {
   const router = useRouter();
   const { user } = useAuth();
   const [currentStep, setCurrentStep] = useState(1);
+  const [regions, setRegions] = useState(INITIAL_REGIONS);
   const [themes, setThemes] = useState<Theme[]>([]);
   const [isLoading, setIsLoading] = useState(false);
   const [aiLoading, setAiLoading] = useState(false);
@@ -164,6 +164,10 @@ export default function ContributePage() {
   
   // 新增：自动填写发音提醒状态
   const [showAutoFillReminder, setShowAutoFillReminder] = useState(false);
+
+  // 方言点管理（仅管理员和版主可新增）
+  const [isAddingRegion, setIsAddingRegion] = useState(false);
+  const [newRegionName, setNewRegionName] = useState('');
 
   const [formData, setFormData] = useState<FormData>({
     text: '',
@@ -252,6 +256,33 @@ export default function ContributePage() {
       'taishan': ['台山'],
     };
     return mapping[region] || [];
+  };
+
+  const canAddRegion = user?.role === 'moderator' || user?.role === 'admin';
+
+  const handleAddRegion = () => {
+    const name = newRegionName.trim();
+    if (!name) return;
+
+    // 使用原样名称作为显示标签，同时作为值（确保不重复）
+    const exists = regions.some(r => r.label === name || r.value === name);
+    if (exists) {
+      // 如果已经存在，则只需要选中它
+      const existing = regions.find(r => r.label === name || r.value === name);
+      if (existing) {
+        setFormData(prev => ({ ...prev, region: existing.value }));
+      }
+      setIsAddingRegion(false);
+      setNewRegionName('');
+      return;
+    }
+
+    const value = name;
+    const updatedRegions = [...regions, { value, label: name }];
+    setRegions(updatedRegions);
+    setFormData(prev => ({ ...prev, region: value }));
+    setIsAddingRegion(false);
+    setNewRegionName('');
   };
 
   // 从通用字表数据中提取指定方言点的发音
@@ -1076,10 +1107,22 @@ export default function ContributePage() {
 
             {/* Region */}
             <div>
-              <label className="block text-sm font-medium text-gray-700 mb-2">
-                <MapPin className="inline h-4 w-4 mr-1" />
-                所属方言点 <span className="text-red-500">*</span>
-              </label>
+              <div className="flex items-center justify-between mb-2">
+                <label className="block text-sm font-medium text-gray-700">
+                  <MapPin className="inline h-4 w-4 mr-1" />
+                  所属方言点 <span className="text-red-500">*</span>
+                </label>
+                {canAddRegion && (
+                  <button
+                    type="button"
+                    className="inline-flex items-center text-xs text-blue-600 hover:text-blue-800"
+                    onClick={() => setIsAddingRegion(prev => !prev)}
+                  >
+                    <Plus className="h-3 w-3 mr-1" />
+                    {isAddingRegion ? '取消' : '新增方言点'}
+                  </button>
+                )}
+              </div>
               <select
                 className="w-full border border-gray-300 rounded-md px-3 py-2"
                 value={formData.region}
@@ -1091,6 +1134,23 @@ export default function ContributePage() {
                   </option>
                 ))}
               </select>
+
+              {canAddRegion && isAddingRegion && (
+                <div className="mt-2 flex gap-2">
+                  <Input
+                    placeholder="输入新的方言点名称"
+                    value={newRegionName}
+                    onChange={(e) => setNewRegionName(e.target.value)}
+                  />
+                  <Button
+                    type="button"
+                    size="sm"
+                    onClick={handleAddRegion}
+                  >
+                    添加
+                  </Button>
+                </div>
+              )}
             </div>
 
             {/* Context */}
