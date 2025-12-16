@@ -23,6 +23,7 @@ export const Tables = {
   USERS: 'users',
   THEMES: 'themes',
   EXPRESSIONS: 'expressions',
+  DIALECT_REGIONS: 'dialect_regions',
   EXPRESSION_DEFINITIONS: 'expression_definitions',
   EXPRESSION_PRONUNCIATIONS: 'expression_pronunciations',
   EXPRESSION_EXAMPLES: 'expression_examples',

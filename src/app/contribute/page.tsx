@@ -107,7 +107,12 @@ interface FormData {
   };
 }
 
-const INITIAL_REGIONS = [
+interface RegionOption {
+  value: string;
+  label: string;
+}
+
+const INITIAL_REGIONS: RegionOption[] = [
   { value: 'hongkong', label: '香港'},
   { value: 'guangzhou', label: '广州'},
   { value: 'taishan', label: '台山'},
@@ -168,6 +173,7 @@ export default function ContributePage() {
   // 方言点管理（仅管理员和版主可新增）
   const [isAddingRegion, setIsAddingRegion] = useState(false);
   const [newRegionName, setNewRegionName] = useState('');
+  const [newRegionCode, setNewRegionCode] = useState('');
 
   const [formData, setFormData] = useState<FormData>({
     text: '',
@@ -260,29 +266,111 @@ export default function ContributePage() {
 
   const canAddRegion = user?.role === 'moderator' || user?.role === 'admin';
 
-  const handleAddRegion = () => {
+  // 从后端加载方言点列表
+  useEffect(() => {
+    const fetchRegions = async () => {
+      try {
+        const response = await fetch('/api/regions', {
+          method: 'GET',
+          headers: {
+            'Content-Type': 'application/json',
+          },
+        });
+
+        if (!response.ok) {
+          return;
+        }
+
+        const data = await response.json();
+        if (Array.isArray(data.regions) && data.regions.length > 0) {
+          const loadedRegions: RegionOption[] = data.regions.map((r: { code: string; name: string }) => ({
+            value: r.code,
+            label: r.name,
+          }));
+          setRegions(loadedRegions);
+
+          // 如果当前选择的 region 不在列表中，则默认选第一个
+          if (!loadedRegions.some(r => r.value === formData.region) && loadedRegions[0]) {
+            setFormData(prev => ({ ...prev, region: loadedRegions[0].value }));
+          }
+        }
+      } catch {
+        // 静默失败，保留初始内置方言点
+      }
+    };
+
+    fetchRegions();
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const handleAddRegion = async () => {
     const name = newRegionName.trim();
     if (!name) return;
 
-    // 使用原样名称作为显示标签，同时作为值（确保不重复）
-    const exists = regions.some(r => r.label === name || r.value === name);
+    // 如果没有显式填写 code，则尝试从名称里自动生成（仅限字母数字）
+    let code = newRegionCode.trim();
+    if (!code) {
+      const ascii = name.replace(/\s+/g, '');
+      const lettersAndDigits = ascii.replace(/[^a-zA-Z0-9]/g, '');
+      code = lettersAndDigits.toLowerCase();
+    }
+
+    if (!code) {
+      setError('请填写方言点代码（普通话拼音，如 "foshan"）');
+      return;
+    }
+
+    // 使用 code 作为 value，名称作为 label，避免重复
+    const exists = regions.some(r => r.value === code || r.label === name);
     if (exists) {
       // 如果已经存在，则只需要选中它
-      const existing = regions.find(r => r.label === name || r.value === name);
+      const existing = regions.find(r => r.value === code || r.label === name);
       if (existing) {
         setFormData(prev => ({ ...prev, region: existing.value }));
       }
       setIsAddingRegion(false);
       setNewRegionName('');
+      setNewRegionCode('');
       return;
     }
 
-    const value = name;
-    const updatedRegions = [...regions, { value, label: name }];
-    setRegions(updatedRegions);
-    setFormData(prev => ({ ...prev, region: value }));
-    setIsAddingRegion(false);
-    setNewRegionName('');
+    try {
+      const token = typeof window !== 'undefined'
+        ? window.localStorage.getItem('auth_token')
+        : null;
+
+      const response = await fetch('/api/regions', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(token ? { 'Authorization': `Bearer ${token}` } : {}),
+        },
+        body: JSON.stringify({ name, code }),
+      });
+
+      if (!response.ok) {
+        setError('新增方言点失败，请稍后重试');
+        return;
+      }
+
+      const data = await response.json();
+      const region = data.region as { code: string; name: string };
+      if (!region) {
+        setError('新增方言点失败，服务器返回数据无效');
+        return;
+      }
+
+      const value = region.code;
+      const label = region.name;
+      const updatedRegions = [...regions, { value, label }];
+      setRegions(updatedRegions);
+      setFormData(prev => ({ ...prev, region: value }));
+      setIsAddingRegion(false);
+      setNewRegionName('');
+      setNewRegionCode('');
+    } catch {
+      setError('新增方言点失败，请检查网络连接');
+    }
   };
 
   // 从通用字表数据中提取指定方言点的发音
@@ -1136,19 +1224,28 @@ export default function ContributePage() {
               </select>
 
               {canAddRegion && isAddingRegion && (
-                <div className="mt-2 flex gap-2">
-                  <Input
-                    placeholder="输入新的方言点名称"
-                    value={newRegionName}
-                    onChange={(e) => setNewRegionName(e.target.value)}
-                  />
-                  <Button
-                    type="button"
-                    size="sm"
-                    onClick={handleAddRegion}
-                  >
-                    添加
-                  </Button>
+                <div className="mt-2 space-y-2">
+                  <div className="flex gap-2">
+                    <Input
+                      placeholder="输入新的方言点名称（例如：佛山）"
+                      value={newRegionName}
+                      onChange={(e) => setNewRegionName(e.target.value)}
+                    />
+                    <Input
+                      placeholder='代码（普通话拼音，如 "foshan"）'
+                      value={newRegionCode}
+                      onChange={(e) => setNewRegionCode(e.target.value)}
+                    />
+                  </div>
+                  <div className="flex justify-end">
+                    <Button
+                      type="button"
+                      size="sm"
+                      onClick={handleAddRegion}
+                    >
+                      添加
+                    </Button>
+                  </div>
                 </div>
               )}
             </div>

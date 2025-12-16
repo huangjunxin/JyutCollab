@@ -218,7 +218,36 @@ CREATE INDEX idx_expressions_parent ON expressions(parent_expression_id); -- 新
 -- 4. 便于前端多级导航和面包屑显示
 -- 5. **新增**：支持方言变体继承，减少数据冗余
 
-#### **3.2 expression_examples 表 (例句)**
+#### **3.2 dialect_regions 表 (方言点/地区配置表)**
+```sql
+CREATE TABLE dialect_regions (
+  id SERIAL PRIMARY KEY,
+  code VARCHAR(50) UNIQUE NOT NULL,      -- 地区代码，对应 expressions.region，如 'hongkong', 'guangzhou', 'taishan'
+  name VARCHAR(100) NOT NULL,           -- 显示名称，如 '香港', '广州', '台山'
+  description TEXT,                     -- 备注，如具体行政区、发音说明
+  sort_order INTEGER DEFAULT 0,         -- 排序优先级（数值越大越靠前）
+  is_active BOOLEAN DEFAULT true,       -- 是否启用
+  created_by UUID REFERENCES users(id), -- 创建人（仅 moderator/admin 可以创建）
+  created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
+);
+
+-- 索引
+CREATE INDEX idx_dialect_regions_active ON dialect_regions(is_active);
+CREATE INDEX idx_dialect_regions_code ON dialect_regions(code);
+
+-- 初始种子数据（与前端默认选项保持一致）
+INSERT INTO dialect_regions (code, name, sort_order) VALUES
+('hongkong', '香港', 100),
+('guangzhou', '广州', 90),
+('taishan', '台山', 80);
+
+-- 说明：
+-- 1. expressions.region 字段应参考本表的 code 值，保持约定一致。
+-- 2. 仅具有 'moderator' 或 'admin' 角色的用户可以通过后台或 API 新增 dialect_regions 记录。
+-- 3. 前端“所属方言点”下拉框应从该表读取数据，而不是写死在代码中。
+```
+
+#### **3.3 expression_examples 表 (例句)**
 ```sql
 CREATE TABLE expression_examples (
   id SERIAL PRIMARY KEY,
