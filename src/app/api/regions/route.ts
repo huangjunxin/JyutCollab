@@ -101,28 +101,51 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // 统一规范：小写
+    // 统一规范：小写，只允许字母和数字，防止构造非法过滤语法
     regionCode = regionCode.toLowerCase();
+    if (!/^[a-z0-9]+$/.test(regionCode)) {
+      return NextResponse.json(
+        { error: '方言点代码只能包含字母和数字（普通话拼音，如 "foshan"）' },
+        { status: 400 }
+      );
+    }
 
-    // 检查是否已存在相同 code 或 name
-    const { data: existing, error: existingError } = await supabase
+    // 先按 code 查重
+    const { data: existingByCode, error: existingByCodeError } = await supabase
       .from(Tables.DIALECT_REGIONS)
       .select('id, code, name, is_active')
-      .or(`code.eq.${regionCode},name.eq.${name}`)
+      .eq('code', regionCode)
       .maybeSingle();
 
-    if (existingError && existingError.code !== 'PGRST116') {
-      // PGRST116 表示未找到单行记录，不视为错误
-      console.error('Check dialect region exists error:', existingError);
+    if (existingByCodeError && existingByCodeError.code !== 'PGRST116') {
+      console.error('Check dialect region by code error:', existingByCodeError);
       return NextResponse.json(
-        { error: handleDatabaseError(existingError) },
+        { error: handleDatabaseError(existingByCodeError) },
         { status: 500 }
       );
     }
 
-    if (existing) {
-      // 已存在则直接返回该记录
-      return NextResponse.json({ region: existing });
+    if (existingByCode) {
+      return NextResponse.json({ region: existingByCode });
+    }
+
+    // 再按 name 查重（无需使用 `.or` 拼接过滤表达式，避免语法被名称中的特殊字符破坏）
+    const { data: existingByName, error: existingByNameError } = await supabase
+      .from(Tables.DIALECT_REGIONS)
+      .select('id, code, name, is_active')
+      .eq('name', name)
+      .maybeSingle();
+
+    if (existingByNameError && existingByNameError.code !== 'PGRST116') {
+      console.error('Check dialect region by name error:', existingByNameError);
+      return NextResponse.json(
+        { error: handleDatabaseError(existingByNameError) },
+        { status: 500 }
+      );
+    }
+
+    if (existingByName) {
+      return NextResponse.json({ region: existingByName });
     }
 
     const { data, error } = await supabase
